@@ -1,0 +1,21 @@
+{
+  "name": "babylon-horror-prototype",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vite": "^4.0.0",
+    "vitest": "^1.0.0",
+    "happy-dom": "^15.0.0"
+  }
+}
