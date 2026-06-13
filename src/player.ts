@@ -86,7 +86,9 @@ export class Player {
              this.isGrounded = false;
         }
 
-        // Sync player mesh rotation with camera yaw for visual consistency
-        this.mesh.rotation.y = camera.rotation.y;
+        // Sync player mesh rotation with camera yaw for visual consistency.
+        // (Base `Camera` has no `rotation`; FreeCamera does — read it defensively.)
+        const cam = camera as unknown as { rotation?: { y: number } };
+        if (cam.rotation) this.mesh.rotation.y = cam.rotation.y;
     }
 }

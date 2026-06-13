@@ -6,6 +6,7 @@ import {
     MeshBuilder,
     StandardMaterial,
     Color3,
+    Color4,
     DynamicTexture,
     ArcRotateCamera,
     FreeCamera
@@ -19,18 +20,20 @@ import { WeaponSystem } from "./weapon_system";
 
 export function createScene(engine: Engine): Scene {
     const scene = new Scene(engine);
-    const canvas = engine.getRenderingCanvas();
+    const canvas = engine.getRenderingCanvas()!;
     scene.collisionsEnabled = true;
 
     // Horror Atmosphere
-    scene.clearColor = new Color3(0.05, 0.05, 0.05);
+    scene.clearColor = new Color4(0.05, 0.05, 0.05, 1);
     scene.fogMode = 1; // EXP
     scene.fogColor = new Color3(0, 0, 0);
     scene.fogDensity = 0.1;
 
     // Lighting
-    const light = new HemisphericLight("light", new Vector3(0, 1, 0), scene, 0.8);
-    const ambientLight = new HemisphericLight("ambient", new Vector3(0, 1, 0), scene, 0.2);
+    const light = new HemisphericLight("light", new Vector3(0, 1, 0), scene);
+    light.intensity = 0.8;
+    const ambientLight = new HemisphericLight("ambient", new Vector3(0, 1, 0), scene);
+    ambientLight.intensity = 0.2;
 
     // --- WORLD BUILDING (Procedural) ---
 
@@ -89,13 +92,13 @@ export function createScene(engine: Engine): Scene {
     const overlay = (document.getElementById("overlay") as HTMLDivElement | null);
 
     canvas.onclick = () => {
-        if (document.pointerLockElement !== canvas) {
+        if (document.pointerLockElement !== (canvas as unknown as Element)) {
             canvas.requestPointerLock();
         }
     };
 
     canvas.addEventListener("pointerlockchange", () => {
-        if (document.pointerLockElement === canvas) {
+        if (document.pointerLockElement === (canvas as unknown as Element)) {
             console.log("Pointer locked.");
             overlay?.classList.add("hidden");
         } else {
@@ -134,7 +137,7 @@ function createSketchTexture(scene: Scene): DynamicTexture {
     const width = 512;
     const height = 512;
     const dynamicTexture = new DynamicTexture("sketchTex", { width, height }, scene);
-    const ctx = dynamicTexture.getContext();
+    const ctx = dynamicTexture.getContext() as any;
 
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);

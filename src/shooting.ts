@@ -1,55 +1,65 @@
 import { Scene, Camera } from "@babylonjs/core";
 import { WeaponSystem } from "./weapon_system";
 
+/** Shape of the metadata we attach to damageable meshes (structures, minions, zombies, ghosts). */
+interface HitMetadata {
+  type?: string;
+  team?: string;
+  instance?: {
+    takeDamage?: (amount: number) => void;
+    alive?: boolean;
+  };
+}
+
 export class ShootingSystem {
-    constructor(private scene: Scene, private camera: Camera, private weapon: WeaponSystem) {
-        // Listen for mouse click (Left Click is button 0), but only shoot when pointer is locked
-        // (pointer lock is handled by scene.ts on first click)
-        this.scene.onPointerDown = (evt, buttonId) => {
-            if (buttonId === 0 && document.pointerLockElement === this.scene.getEngine().getRenderingCanvas()) {
-                this.attemptShoot();
-            }
-        };
+  constructor(
+    private scene: Scene,
+    private camera: Camera,
+    private weapon: WeaponSystem,
+    /** The shooter's team — anything NOT on this team is a valid target. */
+    private friendlyTeam: string = "A",
+    private bulletDamage: number = 50,
+  ) {
+    // Left-click (button 0) fires, but only while the pointer is locked.
+    this.scene.onPointerDown = (evt) => {
+      if (
+        evt.button === 0 &&
+        document.pointerLockElement === this.scene.getEngine().getRenderingCanvas()
+      ) {
+        this.attemptShoot();
+      }
+    };
+  }
+
+  private attemptShoot() {
+    const currentTime = performance.now();
+    if (this.weapon.canFire(currentTime)) {
+      this.weapon.fire();
+      this.shoot();
+    } else if (this.weapon.getAmmo() === 0) {
+      console.log("Out of ammo! (press R to reload)");
+    }
+  }
+
+  private shoot() {
+    // Hitscan: cast a ray from the camera center forward.
+    const ray = this.camera.getForwardRay(100);
+    if (!ray) return;
+
+    const hit = this.scene.pickWithRay(ray);
+    if (!hit || !hit.hit || !hit.pickedMesh) return;
+
+    const meta = hit.pickedMesh.metadata as HitMetadata | undefined;
+    const inst = meta?.instance;
+    if (!inst?.takeDamage) {
+      // Hit static geometry (wall/ground) — nothing to damage.
+      return;
     }
 
-    private attemptShoot() {
-        const currentTime = performance.now();
-        if (this.weapon.canFire(currentTime)) {
-            this.weapon.fire();
-            this.shoot();
-        } else if (this.weapon.getAmmo() === 0) {
-            console.log("Out of ammo!");
-        }
+    // Ghosts/zombies carry no team — treat them as the hostile 'world' faction.
+    const targetTeam = meta?.team ?? "world";
+    if (targetTeam !== this.friendlyTeam && inst.alive !== false) {
+      inst.takeDamage(this.bulletDamage);
     }
-
-    private shoot() {
-        console.log("BANG!");
-
-        // Cast ray from camera center forward
-        const ray = this.camera.getForwardRay(100);
-        if (!ray) return;
-
-        const hit = this.scene.pickWithRay(ray);
-
-        if (hit.hit && hit.pickedMesh) {
-            const target = hit.pickedMesh;
-
-            // Check if we hit an enemy using metadata
-            if (target.metadata?.type === "enemy") {
-                console.log("Hit enemy!");
-
-                // If the mesh has a takeDamage method on its owner/instance, call it.
-                const targetInstance = target.metadata?.instance;
-                if (targetInstance && typeof targetInstance.takeDamage === "function") {
-                    targetInstance.takeDamage(1);
-                } else {
-                    // Fallback for simple meshes without an instance attached
-                    console.log("Enemy hit (no instance found, destroying)");
-                    target.dispose();
-                }
-            } else {
-                console.log("Hit:", target.name);
-            }
-        }
-    }
+  }
 }
