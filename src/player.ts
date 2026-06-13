@@ -4,6 +4,11 @@ export class Player {
     public mesh: AbstractMesh;
     private keys: { [key: string]: boolean } = {};
 
+    private verticalVelocity: number = 0;
+    private isGrounded: boolean = false;
+    private readonly jumpStrength: number = 0.15;
+    private readonly gravity: number = 0.008;
+
     constructor(scene: Scene) {
         // Represent player as a dark silhouette capsule
         this.mesh = MeshBuilder.CreateCapsule("player", { height: 2, radius: 0.5 }, scene);
@@ -32,18 +37,53 @@ export class Player {
         forward.normalize();
         right.normalize();
 
-        // WASD: Standard FPS Movement (Strafing)
+        // --- Horizontal Movement ---
+        let horizontalMovement = Vector3.Zero();
+
         if (this.keys["KeyW"]) {
-            this.mesh.moveWithCollisions(forward.scale(speed));
+            horizontalMovement = horizontalMovement.add(forward.scale(speed));
         }
         if (this.keys["KeyS"]) {
-            this.mesh.moveWithCollisions(forward.scale(-speed));
+            horizontalMovement = horizontalMovement.add(forward.scale(-speed));
         }
         if (this.keys["KeyA"]) {
-            this.mesh.moveWithCollisions(right.scale(-speed));
+            horizontalMovement = horizontalMovement.add(right.scale(-speed));
         }
         if (this.keys["KeyD"]) {
-            this.mesh.moveWithCollisions(right.scale(speed));
+            horizontalMovement = horizontalMovement.add(right.scale(speed));
+        }
+
+        // Execute Horizontal Movement with Collisions
+        this.mesh.moveWithCollisions(horizontalMovement);
+
+        // --- Vertical Movement (Jumping & Gravity) ---
+
+        // Handle Jump Input
+        if (this.keys["Space"] && this.isGrounded) {
+            this.verticalVelocity = this.jumpStrength;
+            this.isGrounded = false;
+        }
+
+        // Apply gravity
+        this.verticalVelocity -= this.gravity;
+
+        // Execute Vertical Movement with Collisions
+        const verticalMovement = new Vector3(0, this.verticalVelocity, 0);
+        const posBeforeVertical = this.mesh.position.clone();
+        this.mesh.moveWithCollisions(verticalMovement);
+
+        // --- Grounding & Ceiling Check ---
+        if (this.verticalVelocity < 0 && Math.abs(this.mesh.position.y - posBeforeVertical.y) < 0.001) {
+            // Hit something while falling -> we are grounded
+            this.isGrounded = true;
+            this.verticalVelocity = 0;
+        } else if (this.verticalVelocity > 0 && Math.abs(this.mesh.position.y - posBeforeVertical.y) < 0.001) {
+             // Hit a ceiling while jumping
+             this.verticalVelocity = 0;
+             this.isGrounded = false;
+        } else {
+             // Either moving up or falling through air
+             this.isGrounded = false;
         }
 
         // Sync player mesh rotation with camera yaw for visual consistency

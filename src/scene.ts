@@ -14,9 +14,12 @@ import { Player } from "./player";
 import { ShootingSystem } from "./shooting";
 import { MapGenerator } from "./map_generator";
 import { ChunkManager } from "./world_generator";
+import { GhostManager } from "./ghost_manager";
+import { WeaponSystem } from "./weapon_system";
 
 export function createScene(engine: Engine): Scene {
     const scene = new Scene(engine);
+    const canvas = engine.getRenderingCanvas();
     scene.collisionsEnabled = true;
 
     // Horror Atmosphere
@@ -54,53 +57,77 @@ export function createScene(engine: Engine): Scene {
         floor: floorMat
     });
 
+    // Initialize Ghost Manager
+    const ghostManager = new GhostManager(scene, mapData);
+
     // --- PLAYER & CAMERA ---
 
+    // Find a random valid position
+    let spawnX = 0;
+    let spawnZ = 0;
+    for (let i = 0; i < 100; i++) { // Try 100 times to find an empty cell
+        const rx = Math.floor(Math.random() * mapData.width);
+        const rz = Math.floor(Math.random() * mapData.height);
+        if (mapData.grid[rz][rx] === 0) { // CellType.EMPTY is 0
+            spawnX = rx * cellSize + cellSize / 2;
+            spawnZ = rz * cellSize + cellSize / 2;
+            break;
+        }
+    }
+
     const player = new Player(scene);
+    player.mesh.position.set(spawnX, 1, spawnZ);
 
     // First-person Camera (FreeCamera)
-    const camera = new FreeCamera("camera", Vector3.Zero(), scene);
-    camera.attachControl(engine.getRenderingCanvas(), true);
+    const camera = new FreeCamera("camera", new Vector3(spawnX, 1.6, spawnZ), scene);
+    camera.attachControl(canvas, true);
 
     // Enable collision for the camera to prevent clipping through walls
     camera.checkCollisions = true;
 
-    // --- ENEMY ---
+    // Pointer Lock Handling
+    const overlay = (document.getElementById("overlay") as HTMLDivElement | null);
 
-    const enemy = MeshBuilder.CreateBox("enemy", { size: 2 }, scene);
-    enemy.position = new Vector3(0, 1, -30); // Down the corridor
-    const enemyMat = new StandardMaterial("enemyMat", scene);
-    enemyMat.diffuseColor = new Color3(0, 0, 0); // Black silhouette
-    enemy.material = enemyMat;
+    canvas.onclick = () => {
+        if (document.pointerLockElement !== canvas) {
+            canvas.requestPointerLock();
+        }
+    };
+
+    canvas.addEventListener("pointerlockchange", () => {
+        if (document.pointerLockElement === canvas) {
+            console.log("Pointer locked.");
+            overlay?.classList.add("hidden");
+        } else {
+            console.log("Pointer unlocked.");
+            overlay?.classList.remove("hidden");
+        }
+    });
+
+    // --- WEAPON & COMBAT ---
+
+    const weaponSystem = new WeaponSystem(scene, camera);
+    const shooting = new ShootingSystem(scene, camera, weaponSystem);
 
     // --- SYSTEMS ---
 
-    const shooting = new ShootingSystem(scene, camera);
-
     // Game Loop: Update player and follow with camera
     scene.onBeforeRenderObservable.add(() => {
+        const deltaTime = scene.getEngine().getDeltaTime() / 1000; // convert ms to s
+        const currentTime = performance.now();
+
         player.update(camera);
         // Attach camera to player's head (approx y=1.6)
         camera.position = player.mesh.position.add(new Vector3(0, 1.6, 0));
 
         // Update chunk manager
         chunkManager.update(player.mesh.position);
+
+        // Update ghost manager
+        ghostManager.update(deltaTime, currentTime);
     });
 
     return scene;
-}
-
-function addCrossWalls(scene: Scene, material: StandardMaterial, length: number): void {
-    const segmentLength = 20;
-    for (let z = -length / 2 + segmentLength; z < length / 2; z += segmentLength) {
-        const crossWall = MeshBuilder.CreatePlane("crossWall", { width: 10, height: 10 }, scene);
-        crossWall.rotation.y = 0;
-        crossWall.position.x = 0;
-        crossWall.position.y = 5;
-        crossWall.position.z = z;
-        crossWall.material = material;
-        crossWall.checkCollisions = true;
-    }
 }
 
 function createSketchTexture(scene: Scene): DynamicTexture {
