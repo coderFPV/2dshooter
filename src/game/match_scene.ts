@@ -16,6 +16,7 @@ import {
   MatchResult,
   Team,
   createMatchState,
+  MatchState,
 } from "./match_state";
 import { Combatant, CombatRegistry } from "./combat";
 import { buildArena } from "./arena";
@@ -128,7 +129,7 @@ export function createMatchScene(engine: Engine): Scene {
   // Seed the lane immediately so there is action at t=0.
   minionSystem.spawnWave(Team.A);
   minionSystem.spawnWave(Team.B);
-  applyPhaseVisuals(scene, sun, state.phase);
+  applyPhaseVisuals(scene, sun, state);
 
   // ---- Game loop ----
   scene.onBeforeRenderObservable.add(() => {
@@ -136,8 +137,11 @@ export function createMatchScene(engine: Engine): Scene {
 
     if (state.result === MatchResult.Ongoing) {
       const prevPhase = state.phase;
+      const prevApoc = state.apocalypse;
       director.update(dt);
-      if (state.phase !== prevPhase) applyPhaseVisuals(scene, sun, state.phase);
+      if (state.phase !== prevPhase || state.apocalypse !== prevApoc) {
+        applyPhaseVisuals(scene, sun, state);
+      }
 
       minionSystem.update(dt);
       for (const t of towers) t.update(dt, registry);
@@ -169,10 +173,15 @@ export function createMatchScene(engine: Engine): Scene {
 function applyPhaseVisuals(
   scene: Scene,
   sun: HemisphericLight,
-  phase: GamePhase,
+  state: MatchState,
 ): void {
   scene.fogMode = Scene.FOGMODE_EXP;
-  if (phase === GamePhase.Day) {
+  if (state.apocalypse) {
+    sun.intensity = 0.18;
+    scene.clearColor = new Color4(0.08, 0.0, 0.0, 1);
+    scene.fogColor = new Color3(0.1, 0.0, 0.0);
+    scene.fogDensity = 0.04;
+  } else if (state.phase === GamePhase.Day) {
     sun.intensity = 1.0;
     scene.clearColor = new Color4(0.5, 0.6, 0.75, 1);
     scene.fogColor = new Color3(0.5, 0.6, 0.75);

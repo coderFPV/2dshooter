@@ -90,10 +90,16 @@ export class Hud {
     this.aHp.textContent = `${Math.ceil(state.baseHp[Team.A])} / ${CONFIG.baseHp}`;
     this.bHp.textContent = `${Math.ceil(state.baseHp[Team.B])} / ${CONFIG.baseHp}`;
 
-    const isDay = state.phase === GamePhase.Day;
-    this.phaseEl.textContent = isDay ? "☀ DAY" : "☾ NIGHT";
-    this.phaseEl.style.color = isDay ? "#ffd24a" : "#7aa6ff";
-    this.timeEl.textContent = `${Math.ceil(Math.max(0, state.phaseTimeRemaining))}s left`;
+    if (state.apocalypse) {
+      this.phaseEl.textContent = "☠ APOCALYPSE";
+      this.phaseEl.style.color = "#ff3b30";
+      this.timeEl.textContent = `${Math.ceil(Math.max(0, state.apocalypseTimeRemaining))}s left`;
+    } else {
+      const isDay = state.phase === GamePhase.Day;
+      this.phaseEl.textContent = isDay ? "☀ DAY" : "☾ NIGHT";
+      this.phaseEl.style.color = isDay ? "#ffd24a" : "#7aa6ff";
+      this.timeEl.textContent = `${Math.ceil(Math.max(0, state.phaseTimeRemaining))}s left`;
+    }
 
     this.threatFill.style.width = `${Math.max(0, Math.min(100, state.worldThreat))}%`;
     this.threatTxt.textContent = `${Math.round(state.worldThreat)} / ${CONFIG.worldThreatMax}`;

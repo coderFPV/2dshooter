@@ -33,6 +33,8 @@ export interface MatchState {
   nightCount: number; // how many nights have begun (used by Phase 2/3)
   worldThreat: number; // 0..100 (driven in Phase 2)
   apocalypse: boolean; // Phase 2
+  apocalypseTimeRemaining: number; // Phase 2 — countdown once the apocalypse begins
+  zombieDifficulty: number; // Phase 2 — wave-strength multiplier (read by Phase 3)
   baseHp: Record<Team, number>;
   towerHp: Record<Team, number>;
   playerHp: number;
@@ -47,6 +49,8 @@ export function createMatchState(): MatchState {
     nightCount: 0,
     worldThreat: 0,
     apocalypse: false,
+    apocalypseTimeRemaining: 0,
+    zombieDifficulty: 1,
     baseHp: { [Team.A]: CONFIG.baseHp, [Team.B]: CONFIG.baseHp },
     towerHp: { [Team.A]: CONFIG.towerHp, [Team.B]: CONFIG.towerHp },
     playerHp: CONFIG.playerHp,

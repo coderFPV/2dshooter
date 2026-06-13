@@ -43,6 +43,9 @@ export const CONFIG = {
   worldThreatPerNight: 10, // tune (Phase 2)
   worldThreatTowerFall: 10, // tune (Phase 2)
   worldThreatNestSurvived: 5, // tune (Phase 2/3)
+  apocalypseDurationSec: 90, // tune (Phase 2) — countdown to world-win once threat maxes
+  zombieDifficultyPerNight: 0.35, // tune (Phase 2) — +35% zombie strength per night
+  apocalypseDifficultyMultiplier: 2.0, // tune (Phase 2)
 
   // ---- Movement (world units / second) ----
   minionSpeed: 4, // tune

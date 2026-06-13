@@ -8,6 +8,8 @@ export function evaluateMatch(state: MatchState): MatchResult {
   const aDead = state.baseHp[Team.A] <= 0;
   const bDead = state.baseHp[Team.B] <= 0;
   if (aDead && bDead) return MatchResult.WorldWins; // zombies overran both bases
+  if (state.apocalypse && state.apocalypseTimeRemaining <= 0)
+    return MatchResult.WorldWins; // humanity ran out the apocalypse clock
   if (bDead) return MatchResult.TeamAWins;
   if (aDead) return MatchResult.TeamBWins;
   return MatchResult.Ongoing;
