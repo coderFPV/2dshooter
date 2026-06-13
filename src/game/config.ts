@@ -55,6 +55,25 @@ export const CONFIG = {
   laneLength: 120, // tune — distance between the two bases (runs along +Z)
   laneWidth: 14, // tune — playable corridor width (X)
   towerLaneFraction: 0.28, // tune — tower distance from its own base (0=at base, 0.5=mid)
+
+  // ---- Zombie behaviour (Phase 3) ----
+  zombieAttackRange: 2.5, // tune
+  zombieAttackIntervalSec: 1.0, // tune
+  zombieAggroScanRange: 22, // tune — how far a zombie scans for threat targets
+
+  // ---- Aggro threat weights (Phase 3) ----
+  threatPerShot: 6, // tune — player shooting (dynamic, decays)
+  threatNoisePerSec: 12, // tune — holding Shift to make noise / bait the horde
+  threatProximityPerSec: 4, // tune — accrued while standing near zombies
+  threatProximityRange: 10, // tune
+  threatTowerFire: 3, // tune — tower firing (dynamic)
+  threatDecayPerSec: 4, // tune — how fast dynamic threat fades
+  threatBaseDay: 1, // tune — base passive threat (day)
+  threatBaseNight: 8, // tune — base passive threat (night) — draws the horde
+  threatTowerPassive: 4, // tune
+  threatMinion: 2, // tune — minions are low priority
+  threatPlayerBase: 3, // tune — baseline player threat
+  threatDistanceWeight: 0.4, // tune — distance penalty when scoring targets
 } as const;
 
 export type GameConfig = typeof CONFIG;

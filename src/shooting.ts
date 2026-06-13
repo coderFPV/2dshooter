@@ -19,6 +19,8 @@ export class ShootingSystem {
     /** The shooter's team — anything NOT on this team is a valid target. */
     private friendlyTeam: string = "A",
     private bulletDamage: number = 50,
+    /** Optional: called on each successful shot (used to add aggro threat). */
+    private onFire?: () => void,
   ) {
     // Left-click (button 0) fires, but only while the pointer is locked.
     this.scene.onPointerDown = (evt) => {
@@ -36,6 +38,7 @@ export class ShootingSystem {
     if (this.weapon.canFire(currentTime)) {
       this.weapon.fire();
       this.shoot();
+      this.onFire?.();
     } else if (this.weapon.getAmmo() === 0) {
       console.log("Out of ammo! (press R to reload)");
     }

@@ -23,13 +23,16 @@ import { buildArena } from "./arena";
 import { Base, Tower } from "./structures";
 import { MinionSystem } from "./minion_system";
 import { GamePhaseDirector } from "./game_phase_director";
+import { ThreatSystem } from "./threat";
+import { ZombieSystem } from "./zombie_system";
 import { Hud } from "./hud";
 import { MatchEndSystem } from "./match_end_system";
 
 /**
- * Phase 1 match scene: one lane, two bases, two towers, minion waves, a basic
- * day/night clock, HUD, and a win condition. Reuses the existing FPS player,
- * weapon, and shooting systems. The cave scene (scene.ts) is left intact.
+ * The match scene: one lane, two bases + towers, minion waves by day, zombie
+ * hordes with threat-based aggro by night, a day/night/apocalypse director, HUD,
+ * and win conditions. Reuses the existing FPS Player/Weapon/Shooting systems.
+ * The original cave scene (scene.ts) is left untouched.
  */
 export function createMatchScene(engine: Engine): Scene {
   const scene = new Scene(engine);
@@ -40,9 +43,10 @@ export function createMatchScene(engine: Engine): Scene {
   const sun = new HemisphericLight("sun", new Vector3(0, 1, 0), scene);
   sun.intensity = 1.0;
 
-  // ---- Shared, render-free state + the combatant registry ----
+  // ---- Shared state + services ----
   const state = createMatchState();
   const registry = new CombatRegistry();
+  const threat = new ThreatSystem();
 
   // ---- Arena geometry ----
   const layout = buildArena(scene);
@@ -63,35 +67,19 @@ export function createMatchScene(engine: Engine): Scene {
 
   // ---- Systems ----
   const minionSystem = new MinionSystem(scene, layout, registry, state);
+  const zombieSystem = new ZombieSystem(scene, registry, threat, state);
   const director = new GamePhaseDirector(state);
   director.onPhaseChange((_from, to) => {
-    console.log(`[phase] -> ${to} (night #${state.nightCount})`);
+    console.log(
+      `[phase] -> ${to} (night #${state.nightCount}, threat ${Math.round(state.worldThreat)})`,
+    );
   });
 
-  // ---- Player (Team A) + camera + weapon + shooting ----
+  // ---- Player (Team A) ----
   const player = new Player(scene);
   player.mesh.position.copyFrom(layout.playerSpawn);
-  player.mesh.isPickable = false; // don't let our own shots hit us
+  player.mesh.isPickable = false;
 
-  const camera = new FreeCamera(
-    "camera",
-    layout.playerSpawn.add(new Vector3(0, 1.6, 0)),
-    scene,
-  );
-  camera.attachControl(canvas, true);
-  camera.checkCollisions = true;
-  camera.minZ = 0.1;
-  // Player handles WASD movement; camera only does mouse-look.
-  camera.inputs.removeByType("FreeCameraKeyboardMoveInput");
-
-  const weapon = new WeaponSystem(scene, camera);
-  // Player is Team A; shots damage any non-Team-A combatant (enemy units + structures).
-  new ShootingSystem(scene, camera, weapon, Team.A, CONFIG.playerBulletDamage);
-  window.addEventListener("keydown", (e) => {
-    if (e.code === "KeyR") weapon.reload();
-  });
-
-  // Player as a damageable target (so enemy towers/zombies can hit it).
   const playerCombatant: Combatant = {
     kind: "player",
     faction: Team.A,
@@ -106,6 +94,38 @@ export function createMatchScene(engine: Engine): Scene {
     },
   };
   registry.add(playerCombatant);
+
+  const camera = new FreeCamera(
+    "camera",
+    layout.playerSpawn.add(new Vector3(0, 1.6, 0)),
+    scene,
+  );
+  camera.attachControl(canvas, true);
+  camera.checkCollisions = true;
+  camera.minZ = 0.1;
+  camera.inputs.removeByType("FreeCameraKeyboardMoveInput");
+
+  const weapon = new WeaponSystem(scene, camera);
+  // Shots damage non-Team-A combatants AND spike the player's aggro threat.
+  new ShootingSystem(scene, camera, weapon, Team.A, CONFIG.playerBulletDamage, () => {
+    threat.addThreat(playerCombatant, CONFIG.threatPerShot);
+  });
+
+  // Input: R reload · G toggle aggro debug · Shift = make noise (bait the horde).
+  let noiseHeld = false;
+  let debugOn = false;
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR") weapon.reload();
+    else if (e.code === "KeyG") {
+      debugOn = !debugOn;
+      zombieSystem.setDebug(debugOn);
+    } else if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      noiseHeld = true;
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") noiseHeld = false;
+  });
 
   // ---- HUD + pointer lock ----
   const hud = new Hud();
@@ -126,7 +146,7 @@ export function createMatchScene(engine: Engine): Scene {
     if (document.exitPointerLock) document.exitPointerLock();
   });
 
-  // Seed the lane immediately so there is action at t=0.
+  // Seed the lane so there's action at t=0.
   minionSystem.spawnWave(Team.A);
   minionSystem.spawnWave(Team.B);
   applyPhaseVisuals(scene, sun, state);
@@ -144,7 +164,27 @@ export function createMatchScene(engine: Engine): Scene {
       }
 
       minionSystem.update(dt);
-      for (const t of towers) t.update(dt, registry);
+      for (const t of towers) {
+        const shot = t.update(dt, registry);
+        if (shot) threat.addThreat(t, CONFIG.threatTowerFire); // firing draws aggro
+      }
+      zombieSystem.update(dt);
+
+      // Player threat: noise (held key) + standing near zombies.
+      if (noiseHeld) {
+        threat.addThreat(playerCombatant, CONFIG.threatNoisePerSec * dt);
+      }
+      const nearZombie = registry.nearestEnemy(
+        Team.A,
+        player.mesh.position,
+        CONFIG.threatProximityRange,
+        ["zombie"],
+      );
+      if (nearZombie) {
+        threat.addThreat(playerCombatant, CONFIG.threatProximityPerSec * dt);
+      }
+      threat.decay(dt);
+
       player.update(camera);
       matchEnd.update();
     }
@@ -156,20 +196,32 @@ export function createMatchScene(engine: Engine): Scene {
       player.mesh.position.z,
     );
     hud.update(state);
+    if (debugOn) {
+      hud.updateDebug(
+        true,
+        `player threat ${threat.threatOf(playerCombatant, state).toFixed(1)} · ` +
+          `zombies ${zombieSystem.count} · aggro-lines ON (G to toggle) · noise:${noiseHeld ? "Shift" : "-"}`,
+      );
+    } else {
+      hud.updateDebug(false, "");
+    }
   });
 
-  // Debug hook — handy for smoke-testing now and for later phases' debug tooling.
+  // Debug hook — useful for smoke-testing and tuning.
   (window as unknown as { __match?: unknown }).__match = {
     scene,
     state,
     registry,
+    threat,
     minions: () => registry.all().filter((c) => c.kind === "minion"),
+    zombies: () => registry.all().filter((c) => c.kind === "zombie"),
+    setDebug: (on: boolean) => zombieSystem.setDebug(on),
   };
 
   return scene;
 }
 
-/** Swaps lighting/fog so the DAY <-> NIGHT transition is obvious at a glance. */
+/** Swaps lighting/fog for DAY / NIGHT / APOCALYPSE so the phase is obvious. */
 function applyPhaseVisuals(
   scene: Scene,
   sun: HemisphericLight,
@@ -177,19 +229,19 @@ function applyPhaseVisuals(
 ): void {
   scene.fogMode = Scene.FOGMODE_EXP;
   if (state.apocalypse) {
-    sun.intensity = 0.18;
-    scene.clearColor = new Color4(0.08, 0.0, 0.0, 1);
-    scene.fogColor = new Color3(0.1, 0.0, 0.0);
-    scene.fogDensity = 0.04;
+    sun.intensity = 0.35;
+    scene.clearColor = new Color4(0.12, 0.01, 0.01, 1);
+    scene.fogColor = new Color3(0.14, 0.0, 0.0);
+    scene.fogDensity = 0.02;
   } else if (state.phase === GamePhase.Day) {
     sun.intensity = 1.0;
     scene.clearColor = new Color4(0.5, 0.6, 0.75, 1);
     scene.fogColor = new Color3(0.5, 0.6, 0.75);
     scene.fogDensity = 0.005;
   } else {
-    sun.intensity = 0.25;
-    scene.clearColor = new Color4(0.02, 0.02, 0.05, 1);
-    scene.fogColor = new Color3(0, 0, 0);
-    scene.fogDensity = 0.03;
+    sun.intensity = 0.4;
+    scene.clearColor = new Color4(0.03, 0.03, 0.06, 1);
+    scene.fogColor = new Color3(0.02, 0.02, 0.04);
+    scene.fogDensity = 0.018;
   }
 }

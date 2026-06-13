@@ -16,6 +16,7 @@ export class Hud {
   private readonly threatFill: HTMLDivElement;
   private readonly threatTxt: HTMLDivElement;
   private readonly banner: HTMLDivElement;
+  private readonly debugEl: HTMLDivElement;
   private framesUntilRefresh = 0;
 
   constructor() {
@@ -76,6 +77,12 @@ export class Hud {
       justify-content:center;font-family:monospace;font-size:42px;font-weight:bold;color:#fff;
       background:rgba(0,0,0,0.72);z-index:30;text-align:center;padding:0 20px;`;
     document.body.appendChild(this.banner);
+
+    this.debugEl = document.createElement("div");
+    this.debugEl.style.cssText = `position:absolute;left:8px;bottom:8px;font-family:monospace;
+      font-size:12px;color:#9f9;background:rgba(0,0,0,0.55);padding:3px 6px;z-index:25;
+      pointer-events:none;display:none;`;
+    document.body.appendChild(this.debugEl);
   }
 
   update(state: MatchState): void {
@@ -114,5 +121,10 @@ export class Hud {
     };
     this.banner.textContent = messages[result];
     this.banner.style.display = "flex";
+  }
+
+  updateDebug(visible: boolean, text: string): void {
+    this.debugEl.style.display = visible ? "block" : "none";
+    if (visible) this.debugEl.textContent = text;
   }
 }

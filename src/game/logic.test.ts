@@ -7,6 +7,8 @@ import {
 } from "./match_state";
 import { evaluateMatch } from "./match_end_system";
 import { GamePhaseDirector } from "./game_phase_director";
+import { ThreatSystem } from "./threat";
+import { Combatant } from "./combat";
 import { CONFIG } from "./config";
 
 // These cover the pure game logic — no Babylon, runs fully headless.
@@ -113,5 +115,37 @@ describe("world threat + apocalypse (Phase 2)", () => {
     s.apocalypse = true;
     s.apocalypseTimeRemaining = 0;
     expect(evaluateMatch(s)).toBe(MatchResult.WorldWins);
+  });
+});
+
+describe("threat / aggro (Phase 3)", () => {
+  const fake = (kind: Combatant["kind"], faction: Combatant["faction"] = "world"): Combatant => ({
+    kind,
+    faction,
+    alive: true,
+    position: { x: 0, y: 0, z: 0 },
+    takeDamage() {},
+  });
+
+  it("a base radiates more threat at night than by day", () => {
+    const t = new ThreatSystem();
+    const base = fake("base", Team.A);
+    const s = createMatchState();
+    s.phase = GamePhase.Day;
+    const day = t.threatOf(base, s);
+    s.phase = GamePhase.Night;
+    const night = t.threatOf(base, s);
+    expect(night).toBeGreaterThan(day);
+  });
+
+  it("shooting raises the player above an idle minion, then decays away", () => {
+    const t = new ThreatSystem();
+    const s = createMatchState();
+    const player = fake("player", Team.A);
+    const minion = fake("minion", Team.A);
+    t.addThreat(player, CONFIG.threatPerShot * 3);
+    expect(t.threatOf(player, s)).toBeGreaterThan(t.threatOf(minion, s));
+    t.decay(1000); // a long quiet stretch
+    expect(t.getDynamic(player)).toBe(0);
   });
 });
